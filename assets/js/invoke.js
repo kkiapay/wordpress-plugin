@@ -1,26 +1,31 @@
+/* global kkiapayWidgetConfig */
 document.addEventListener('DOMContentLoaded', function () {
-  const button = document.querySelector('#wc__kkiapay-button');
-  inputs.sandbox = inputs.sandbox === "1";
-  inputs.paymentmethod = [inputs.paymentmethod];
+  var button = document.getElementById('wc__kkiapay-button');
+  if (!button || typeof kkiapayWidgetConfig === 'undefined') {
+    return;
+  }
+
+  var config = Object.assign({}, kkiapayWidgetConfig, {
+    sdk: 'woocommerce',
+    paymentmethod: kkiapayWidgetConfig.paymentmethod ? [kkiapayWidgetConfig.paymentmethod] : undefined,
+  });
+  var callback = config.callback;
+  delete config.callback; // the redirection is done below, once
+  var redirecting = false;
+
+  // The server verifies the transaction with the kkiapay API before updating the order.
+  window.addSuccessListener(function (response) {
+    if (redirecting || !response || !response.transactionId) {
+      return;
+    }
+    redirecting = true;
+    var url = new URL(callback, window.location.href);
+    url.searchParams.set('transaction_id', response.transactionId);
+    window.location.assign(url.toString());
+  });
 
   button.addEventListener('click', function (event) {
     event.preventDefault();
-
-    inputs.sdk = 'woocommerce';
-    window.openKkiapayWidget(inputs);
-
-    let redirectionStart = false;
-
-    // If redirection is not trigger by the iframe trigger it manually after 5s
-    window.addSuccessListener((data) => {
-      setTimeout(() => {
-        if (!redirectionStart) {
-          const url = `${inputs.callback}&transaction_id=${data.transactionId}`;
-          window.location.replace(url);
-        }
-      }, 5000);
-    });
-
-    window.addPaymentEndListener(() => (redirectionStart = true));
+    window.openKkiapayWidget(config);
   });
 });

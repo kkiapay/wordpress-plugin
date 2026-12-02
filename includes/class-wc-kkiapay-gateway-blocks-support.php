@@ -45,7 +45,7 @@ final class WC_KKiapay_Gateway_Blocks_Support extends AbstractPaymentMethodType
      */
     public function get_payment_method_script_handles()
     {
-        $script_asset_path = plugins_url('build/index.asset.php', WC_KKIAPAY_MAIN_FILE);
+        $script_asset_path = plugin_dir_path(WC_KKIAPAY_MAIN_FILE) . 'build/index.asset.php';
         $script_asset      = file_exists($script_asset_path)
             ? require $script_asset_path
             : array(
@@ -57,14 +57,11 @@ final class WC_KKiapay_Gateway_Blocks_Support extends AbstractPaymentMethodType
         wp_register_script(
             'wc-kkiapay_woocommerce_plugin-blocks-integration',
             $script_url,
-            $script_asset['dependencies'],
+            array_unique(array_merge($script_asset['dependencies'], array('wc-blocks-registry', 'wc-settings'))),
             $script_asset['version'],
             true
         );
 
-        // if (function_exists('wp_set_script_translations')) {
-        //     wp_set_script_translations('wc-kkiapay-blocks', 'woo-paystack',);
-        // }
 
         return array('wc-kkiapay_woocommerce_plugin-blocks-integration');
     }
@@ -83,7 +80,7 @@ final class WC_KKiapay_Gateway_Blocks_Support extends AbstractPaymentMethodType
         return array(
             'title'             => $this->get_setting('title'),
             'description'       => $this->get_setting('description'),
-            'icon'              => plugins_url('assets/img/kkiapay.svg', WC_KKIAPAY_MAIN_FILE) . '?ver=' . WC_KKIAPAY_VERSION,
+            'icon'              => WC_KKIAPAY_LOGO_URL,
             'supports'          => array_filter($gateway->supports, array($gateway, 'supports')),
         );
     }

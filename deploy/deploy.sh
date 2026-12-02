@@ -83,6 +83,10 @@ rm -fR svn-trunk
 mkdir svn/tags/$VERSION
 rsync -r -p $PLUGIN/* svn/tags/$VERSION
 
+# WordPress.org listing assets (banners, icons, screenshots) live in /assets, not in the plugin
+mkdir -p svn/assets
+rsync -r -p "$PROJECT_ROOT/wp-assets/" svn/assets/
+
 # Add new files to SVN
 svn stat svn | grep '^?' | awk '{print $2}' | xargs -I x svn add x@
 # Remove deleted files from SVN

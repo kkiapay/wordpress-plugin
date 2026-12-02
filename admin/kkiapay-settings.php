@@ -55,6 +55,12 @@ return array(
         'desc_tip'    => true,
         'description' => __('Get your API keys from your Kkkiapay dashboard', 'kkiapay-woocommerce')
     ),
+    'webhook_secret' => array(
+        'title' => __('Webhook secret', 'kkiapay-woocommerce'),
+        'type' => 'password',
+        'desc_tip'    => true,
+        'description' => __('Secret defined for the webhook on your kkiapay dashboard. Required for the webhook: calls without the matching x-kkiapay-secret header are rejected.', 'kkiapay-woocommerce')
+    ),
     'paymentmethod' => array(
         'title' => __('(Optional) Payment methods', 'kkiapay-woocommerce'),
         'description' => __('Set the payment methods you choose to support.', 'kkiapay-woocommerce'),
@@ -81,17 +87,9 @@ return array(
     ),
     'theme' => array(
         'title' => __('(Optional) Widget Theme', 'kkiapay-woocommerce'),
-        'type' => 'text',
+        'type' => 'color',
         'desc_tip'    => true,
         'description' => __('When Kkiapay payment form is displayed directly on your site, you can choose the widget color (eg: red) according to your website colors. ', 'kkiapay-woocommerce')
     ),
-    // 'refund' => array(
-    //     'title' => __('Refund', 'kkiapay-woocommerce'),
-    //     'label' => __('Enable/Disable refund', 'kkiapay-woocommerce'),
-    //     'default' => 'false',
-    //     'type' => 'checkbox',
-    //     'desc_tip'    => true,
-    //     'description' => __('Kkiapay does not support multiple refunds. This means that a refund for one order will refund the full amount to the customer.', 'kkiapay-woocommerce')
-    // )
 
 );
