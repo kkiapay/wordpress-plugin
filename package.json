@@ -1,13 +1,12 @@
 {
+  "name": "kkiapay-woocommerce",
+  "private": true,
   "devDependencies": {
-    "@wordpress/scripts": "^27.3.0"
+    "@wordpress/scripts": "^37.3.0"
   },
   "scripts": {
     "build": "wp-scripts build",
     "start": "wp-scripts start",
-    "zip": "node src/zip.js"
-  },
-  "dependencies": {
-    "zip-a-folder": "^3.1.6"
+    "zip": "rm -f kkiapay-woocommerce.zip && zip -rq kkiapay-woocommerce.zip admin assets build includes languages kkiapay-woocommerce-plugin.php LICENSE README.md readme.txt -x '*.DS_Store'"
   }
 }

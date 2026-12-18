@@ -18,7 +18,6 @@ final class STATUS
     const INSUFFICIENT_FUND = "INSUFFICIENT_FUND";
     const PENDING = "PENDING";
     const FAILED = "FAILED";
-    const REVERTED = "REVERTED";
 };
 
 
@@ -54,6 +53,7 @@ class KkiapayGateway
         $const = $this->sandbox ? Constants::SANDBOX_URL : Constants::BASE_URL;
 
         $response = wp_remote_post($const . '/api/v1/transactions/status', array(
+            'timeout' => 30,
             "body" => array("transactionId" => $transactionId),
             'headers' => [
                 'Accept' => 'application/json',
@@ -73,31 +73,4 @@ class KkiapayGateway
         return json_decode((string)$reponse_body);
     }
 
-    public function refundTransaction($transactionId)
-    {
-        $response = null;
-
-        $const = $this->sandbox ? Constants::SANDBOX_URL : Constants::BASE_URL;
-        $response = wp_remote_post($const . '/api/v1/transactions/revert', array(
-            "body" => array("transactionId" => $transactionId),
-            'headers' => [
-                'Accept'     => 'application/json',
-                'X-API-KEY'      => $this->public_key
-            ]
-        ));
-        if (
-            !is_wp_error($response) && 200 === wp_remote_retrieve_response_code($response)
-        ) {
-            $reponse_body = wp_remote_retrieve_body($response);
-            return json_decode((string)$reponse_body);
-        }
-
-        $reponse_body = json_decode(wp_remote_retrieve_body($response));
-
-        if (isset($reponse_body->message)) {
-            return new WP_Error('error', $reponse_body->message);
-        } else {
-            return new WP_Error('error', __('Can&#39;t process refund at the moment. Try again later.', 'kkiapay-woocommerce'));
-        }
-    }
 }

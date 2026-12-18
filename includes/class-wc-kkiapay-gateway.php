@@ -10,9 +10,6 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-require_once(ABSPATH . 'wp-admin/includes/plugin.php');
-
-
 class WC_Kkiapay_Gateway extends WC_Payment_Gateway
 {
     /**
@@ -57,12 +54,6 @@ class WC_Kkiapay_Gateway extends WC_Payment_Gateway
      */
     public $msg;
 
-    // /**
-    //  * Is refund active?
-    //  *
-    //  * @var bool
-    //  */
-    // public $refund;
 
     /**
      * Protected constructor to prevent creating a new instance of the
@@ -72,46 +63,32 @@ class WC_Kkiapay_Gateway extends WC_Payment_Gateway
     {
 
         $this->id                 = 'kkiapay_woocommerce_plugin';
-        $this->icon               = 'https://github.com/kkiapay/wordpress-plugin/assets/91498943/69fd580e-b43f-4a39-abc9-cba86ebfb74d';
-        $this->has_fields         = true;
-        // $this->refund             = $this->get_option('refund');
-        $this->title              = array_key_exists('title', $this->settings) ? $this->settings['title'] : '';
-        $this->method_title       = 'Kkiapay';
-        $this->description = "<div class='kkiapay-payment-method'>
-              Moov Money, MTN Money, Orange Money, TMoney, FreeMoney, Wave, Visa, Mastercard
-            </div>";
-        $this->method_description = array_key_exists('description', $this->settings) ? $this->settings['description'] : '';
+        $this->icon               = WC_KKIAPAY_LOGO_URL;
+        $this->has_fields         = false;
+        $this->method_title       = 'kkiapay';
+        $this->supports           = array('products');
+
+        $this->init_form_fields();
+        $this->init_settings();
+
+        $this->title              = $this->get_option('title');
+        $this->method_description = $this->get_option('description');
+        $this->description        = "<div class='kkiapay-payment-method'>Moov Money, MTN Money, Orange Money, TMoney, FreeMoney, Wave, Visa, Mastercard</div>";
         $this->public_key         = $this->get_option('public_key');
         $this->private_key        = $this->get_option('private_key');
         $this->secret             = $this->get_option('secret');
-        $this->supports           = array(
-            'products',
+        $this->testmode           = 'yes' === $this->get_option('testmode');
+
+        $this->kkiapay_config = array(
+            'key'           => $this->public_key,
+            'paymentmethod' => $this->get_option('paymentmethod'),
+            'theme'         => $this->get_option('theme'),
+            'position'      => $this->get_option('position'),
+            'sandbox'       => $this->testmode,
         );
 
-        // if ($this->refund === "yes") $this->supports[] = "refunds";
-
-        $this->init_form_fields();
-
-        $this->init_settings();
-
-        $this->testmode                        = $this->settings['testmode'] === 'yes' ? true : false;
-        $this->kkiapay_config['key']           = $this->public_key;
-        $this->kkiapay_config['paymentmethod'] = $this->settings['paymentmethod'];
-        $this->kkiapay_config['theme']         = $this->settings['theme'];
-        $this->kkiapay_config['position']      = $this->settings['position'];
-        $this->kkiapay_config['sandbox']       = $this->testmode;
-
-
-        // if ($this->description === "") {
-        $this->description = "<div class='kkiapay-payment-method'>
-              Moov Money, MTN Money, Orange Money, TMoney, FreeMoney, Wave, Visa, Mastercard
-            </div>";
-        // }
-
-
-
-        $this->import_kkiapay();
         add_action('admin_notices', array($this, 'do_ssl_check'));
+        add_action('wp_enqueue_scripts', array($this, 'enqueue_checkout_style'));
         add_action('woocommerce_receipt_' . $this->id, array($this, 'receipt_page'));
 
         // Payment listener/API hook.
@@ -122,7 +99,6 @@ class WC_Kkiapay_Gateway extends WC_Payment_Gateway
 
         if (is_admin()) {
             add_action('woocommerce_update_options_payment_gateways_' . $this->id, array($this, 'process_admin_options'));
-            $this->import_admin_scripts();
         }
 
 
@@ -141,31 +117,6 @@ class WC_Kkiapay_Gateway extends WC_Payment_Gateway
     public function init_form_fields()
     {
         $this->form_fields = include plugin_dir_path(__DIR__) . '/admin/kkiapay-settings.php';
-    }
-
-    public function import_kkiapay()
-    {
-        $filename = 'kkiapay-woocommerce-plugin.php';
-        $path = plugin_dir_path(__DIR__) . $filename;
-        $plugin_information = get_plugin_data($path);
-
-
-
-        wp_register_style('custom-kkiapay-style', plugins_url('../assets/css/style.css', __FILE__), [], $plugin_information['Version']);
-        wp_enqueue_style('custom-kkiapay-style');
-
-        wp_enqueue_script('setup-kkiapay-script', "https://cdn.kkiapay.me/k.js", [], $plugin_information['Version'], true);
-        wp_register_script('init-kkiapay-script', plugins_url('../assets/js/invoke.js', __FILE__), ['setup-kkiapay-script'], $plugin_information['Version'], true);
-    }
-
-    public function import_admin_scripts()
-    {
-        $filename = 'kkiapay-woocommerce-plugin.php';
-        $path = plugin_dir_path(__DIR__) . $filename;
-        $plugin_information = get_plugin_data($path);
-
-        wp_enqueue_script('jscolor', plugins_url('../assets/js/jscolor.js', __FILE__), [], $plugin_information['Version'], true);
-        wp_enqueue_script('setup-admin-script', plugins_url('../assets/js/admin.js', __FILE__), [], $plugin_information['Version'], true);
     }
 
     /**
@@ -199,14 +150,14 @@ class WC_Kkiapay_Gateway extends WC_Payment_Gateway
         }
 ?>
         <h4>
-            <strong><?php printf(__('Facultatif : Pour éviter les situations où un mauvais réseau rend impossible la vérification des transactions, définissez l\'URL de votre webhook <a href="%1$s" target="_blank" rel="noopener noreferrer">ici</a> sur l\'URL ci-dessous. <span><pre><code>%2$s</code></pre></span>', 'kkiapay-woocommerce'), 'https://app.kkiapay.me/dashboard/developers/keys', WC()->api_request_url('Wc_Kkiapay_Gateway_Webhook')); ?></strong>
+            <strong><?php printf(__('Facultatif : Pour éviter les situations où un mauvais réseau rend impossible la vérification des transactions, définissez l\'URL de votre webhook <a href="%1$s" target="_blank" rel="noopener noreferrer">ici</a> sur l\'URL ci-dessous, puis recopiez le secret du webhook dans le champ « Webhook secret ». <span><pre><code>%2$s</code></pre></span>', 'kkiapay-woocommerce'), 'https://app.kkiapay.me/dashboard/developers/keys', esc_url(WC()->api_request_url('Wc_Kkiapay_Gateway_Webhook'))); ?></strong>
         </h4>
 <?php
     }
 
     public function process_payment($order_id)
     {
-        $order = new WC_Order($order_id);
+        $order = wc_get_order($order_id);
 
         return array(
             'result' => 'success',
@@ -223,19 +174,11 @@ class WC_Kkiapay_Gateway extends WC_Payment_Gateway
     {
         $this->kkiapay_config['callback'] = $this->get_callback_url($order_id);
 
-        //TODO: add transaction reason
-
-
         $order = wc_get_order($order_id);
-        $order_key = urldecode($_GET['key']);
-        $item =array_shift(array_values($order->get_items()));
+        if (!$order) {
+            return;
+        }
 
-        $this->kkiapay_config['data'] = [
-            "id"=>$item->get_order_id(),
-            "name"=>$item->get_name(),
-            "quantity"=>$item->get_quantity(),
-        ];
-        
         if ($this->id !== $order->get_payment_method()) {
             return;
         }
@@ -259,154 +202,247 @@ class WC_Kkiapay_Gateway extends WC_Payment_Gateway
      */
     private function setKkiapayConfig(WC_Order $order)
     {
-        if (version_compare(WOOCOMMERCE_VERSION, '2.7.0', '>=')) {
-            $this->kkiapay_config['amount'] = $order->get_total();
-            $this->kkiapay_config['phone'] = $order->get_billing_phone();
-            $this->kkiapay_config['email'] = $order->get_billing_email();
-            $this->kkiapay_config['name'] = $order->get_formatted_billing_full_name();
+        $this->kkiapay_config['amount'] = (int) round((float) $order->get_total());
+        $this->kkiapay_config['phone']  = $order->get_billing_phone();
+        $this->kkiapay_config['email']  = $order->get_billing_email();
+        $this->kkiapay_config['name']   = $order->get_formatted_billing_full_name();
 
-
-            $line_items = $order->get_items();
-
-            $products = '';
-
-            foreach ($line_items as $item_id => $item) {
-
-                $id        = $item["product_id"];
-                $name      = $item['name'];
-                $quantity  = $item['qty'];
-                $products .= $name . ' [product_id: ' . $id . '] ' . ' (Qty: ' . $quantity . ')';
-                $products .= ' | ';
-            }
-
-            $products = rtrim($products, ' | ');
-
-            $this->kkiapay_config['data'] = [
-                "sdk" => "woocommerce",
-                "woocommerce_version" => WOOCOMMERCE_VERSION,
-                "order_id" => $order->get_id(),
-                "orderer_name" => $order->get_formatted_billing_full_name(),
-                "orderer_email" => $order->get_billing_email(),
-                "orderer_phone" => $order->get_billing_phone(),
-                "products" => $products
-            ];
-        } else {
-            $this->kkiapay_config['amount'] = $order->order_total;
-            $this->kkiapay_config['phone'] = $order->billing_phone;
-            $this->kkiapay_config['email'] = $order->billing_email;
-            $this->kkiapay_config['name'] = $order->billing_first_name . ' ' . $order->billing_last_name;
+        $products = array();
+        foreach ($order->get_items() as $item) {
+            $products[] = $item->get_name() . ' [product_id: ' . $item->get_product_id() . '] (Qty: ' . $item->get_quantity() . ')';
         }
+
+        // Stored by kkiapay with the transaction and returned as "state" by the status API.
+        $this->kkiapay_config['data'] = [
+            "sdk" => "woocommerce",
+            "woocommerce_version" => WC()->version,
+            "order_id" => $order->get_id(),
+            "orderer_name" => $order->get_formatted_billing_full_name(),
+            "orderer_email" => $order->get_billing_email(),
+            "orderer_phone" => $order->get_billing_phone(),
+            "products" => implode(' | ', $products)
+        ];
     }
 
     public function get_callback_url($order_id)
     {
-        return home_url('/') . '?wc-api=' . get_class($this) . '&order_id=' . $order_id;
+        return add_query_arg(array('wc-api' => get_class($this), 'order_id' => absint($order_id)), home_url('/'));
     }
 
-    public function request_kkiapay_payment($data)
+    /**
+     * Logo sizing on the checkout payment list.
+     */
+    public function enqueue_checkout_style()
     {
-        wp_enqueue_script('init-kkiapay-script');
-        wp_localize_script('init-kkiapay-script', 'inputs', $data);
-    }
-
-    public function on_kkiapay_back()
-    {
-        global $woocommerce;
-        $order_id = $_GET["order_id"];
-        $transaction_id = $_GET["transaction_id"];
-
-        $kkiapay = new KkiapayGateway($this->public_key, $this->private_key, $this->secret, $this->testmode);
-
-        if (isset($transaction_id)) {
-            $response = $kkiapay->verifyTransaction($transaction_id);
-            $order_id = $response->state->order_id;
-
-            $order = wc_get_order($order_id);
-
-            if ($response->status == STATUS::SUCCESS && $response->amount >= $order->get_total()) {
-                $this->handlePaymentSuccess($order, $response->transactionId);
-                $woocommerce->cart->empty_cart();
-                wp_redirect($this->get_return_url($order));
-            } elseif ($response->status == STATUS::PENDING) {
-
-                $order->update_status('on-hold');
-                $customer_note = __('Thank you for your order.<br>', 'kkiapay-woocommerce');
-                $customer_note .= __('Your payment has not been confirmed yet, so we have to put your order <strong>on-hold</strong> ', 'kkiapay-woocommerce');
-                $customer_note .= __('If this persists, Please, contact us for information regarding this order.', 'kkiapay-woocommerce');
-
-                $order->add_order_note($customer_note, 1);
-                wc_add_notice($customer_note, 'notice');
-
-                function_exists('wc_reduce_stock_levels') ? wc_reduce_stock_levels($order_id) : $order->reduce_order_stock();
-                $order->save();
-
-                $woocommerce->cart->empty_cart();
-                wp_redirect($this->get_return_url($order));
-            } elseif ($response->amount < $order->get_total()) {
-                $order->update_status('on-hold');
-                $customer_note = __('Thank you for your order.<br>', 'kkiapay-woocommerce');
-                $customer_note .= __('Your payment has not been confirmed yet, so we have to put your order <strong>on-hold</strong> ', 'kkiapay-woocommerce');
-                $customer_note .= __('If this persists, Please, contact us for information regarding this order.', 'kkiapay-woocommerce');
-                $admin_note = __('Attention: New order has been placed on hold because of incorrect payment amount or currency. Please, look into it. <br>', 'kkiapay-woocommerce');
-                $admin_note .= __('Amount paid: ' . $order->get_currency() . ' ' . $response->amount . ' <br> Order amount: ' . $order->get_order_currency() . ' ' . $order->order_total . ' <br> Reference: ' . $response->transactionId, 'kkiapay-woocommerce');
-
-                $order->add_order_note($customer_note, 1);
-                $order->add_order_note($admin_note);
-                wc_add_notice($customer_note, 'notice');
-
-                function_exists('wc_reduce_stock_levels') ? wc_reduce_stock_levels($order_id) : $order->reduce_order_stock();
-                $order->save();
-
-                $woocommerce->cart->empty_cart();
-                wp_redirect($this->get_return_url($order));
-            } elseif ($response->status == STATUS::FAILED) {
-                $this->handlePaymentFailed($order);
-            } else {
-                $this->handlePaymentFailed($order);
-            }
-        } else {
-            $this->handlePaymentFailed($order);
+        if (function_exists('is_checkout') && is_checkout()) {
+            wp_enqueue_style('kkiapay-woocommerce', plugins_url('assets/css/style.css', WC_KKIAPAY_MAIN_FILE), array(), WC_KKIAPAY_VERSION);
         }
     }
 
     /**
-     * Process Webhook.
+     * Loads the kkiapay widget only on the order-pay page that needs it.
      */
-    function on_kkiapay_webhook()
+    public function request_kkiapay_payment($data)
     {
+        wp_enqueue_script('kkiapay-widget', 'https://cdn.kkiapay.me/k.js', array(), null, true);
+        wp_enqueue_script('kkiapay-woocommerce', plugins_url('assets/js/invoke.js', WC_KKIAPAY_MAIN_FILE), array('kkiapay-widget'), WC_KKIAPAY_VERSION, true);
+        wp_add_inline_script('kkiapay-woocommerce', 'var kkiapayWidgetConfig = ' . wp_json_encode($data) . ';', 'before');
+    }
 
-        if (!array_key_exists('HTTP_X_KKIAPAY_SECRET', $_SERVER) || (strtoupper($_SERVER['REQUEST_METHOD']) !== 'POST')) {
-            exit;
+    /**
+     * Browser return from the widget (?wc-api=WC_Kkiapay_Gateway&order_id=..&transaction_id=..).
+     * Everything in the query string is untrusted: the order is only updated after the
+     * transaction has been verified server-side with the kkiapay status API.
+     */
+    public function on_kkiapay_back()
+    {
+        $transaction_id = isset($_GET['transaction_id']) ? sanitize_text_field(wp_unslash($_GET['transaction_id'])) : '';
+        $order_id       = isset($_GET['order_id']) ? absint($_GET['order_id']) : 0;
+
+        $result = $this->process_transaction($transaction_id, $order_id);
+        $order  = $result['order'];
+
+        if (in_array($result['status'], array('paid', 'already_paid', 'on-hold'), true)) {
+            if (function_exists('WC') && WC()->cart) {
+                WC()->cart->empty_cart();
+            }
+            wp_safe_redirect($this->get_return_url($order));
+            $this->terminate();
         }
-        $json = file_get_contents('php://input');
-        $payload = json_decode($json);
 
-
-        if (!$payload->stateData || !$payload->stateData->order_id || $payload->stateData->sdk !== "woocommerce") {
-            return;
+        if ('unreachable' === $result['status']) {
+            wc_add_notice(__('We could not verify your payment yet. If you have been charged, please contact us with your kkiapay transaction reference.', 'kkiapay-woocommerce'), 'error');
+        } else {
+            wc_add_notice(__('Your payment could not be validated. Please try again.', 'kkiapay-woocommerce'), 'error');
         }
-        $order_id = $payload->stateData->order_id;
-        $order = wc_get_order($order_id);
+
+        wp_safe_redirect($order ? $order->get_checkout_payment_url(true) : wc_get_checkout_url());
+        $this->terminate();
+    }
+
+    /**
+     * Webhook sent by kkiapay (header x-kkiapay-secret). The payload is only used to learn the
+     * transaction id: amount, status and order come from the status API.
+     */
+    public function on_kkiapay_webhook()
+    {
+        if ('POST' !== strtoupper(isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '')) {
+            status_header(405);
+            $this->terminate();
+        }
+
+        $expected_secret = (string) $this->get_option('webhook_secret');
+        $received_secret = isset($_SERVER['HTTP_X_KKIAPAY_SECRET']) ? (string) wp_unslash($_SERVER['HTTP_X_KKIAPAY_SECRET']) : '';
+        // A webhook secret is mandatory: without it, webhook calls are refused.
+        if ('' === $expected_secret || '' === $received_secret || !hash_equals($expected_secret, $received_secret)) {
+            status_header(401);
+            $this->terminate();
+        }
+
+        $payload = json_decode($this->read_request_body());
+        if (!is_object($payload) || empty($payload->transactionId)) {
+            status_header(400);
+            $this->terminate();
+        }
+        if (isset($payload->stateData->sdk) && 'woocommerce' !== $payload->stateData->sdk) {
+            // Transaction from another integration of the same merchant account.
+            status_header(200);
+            $this->terminate();
+        }
+
+        $result = $this->process_transaction(sanitize_text_field((string) $payload->transactionId), 0);
+
+        // 5xx makes kkiapay retry; everything else is final.
+        status_header('unreachable' === $result['status'] ? 503 : 200);
+        $this->terminate();
+    }
+
+    /**
+     * Verify a kkiapay transaction and apply it to its order.
+     *
+     * @param string $transaction_id   Transaction id (untrusted).
+     * @param int    $fallback_order_id Order id from the return URL, used only if the API returns no state.
+     *
+     * @return array{status: string, order: WC_Order|null}
+     */
+    private function process_transaction($transaction_id, $fallback_order_id)
+    {
+        if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', (string) $transaction_id)) {
+            return array('status' => 'invalid', 'order' => $fallback_order_id ? $this->get_own_order($fallback_order_id) : null);
+        }
+
+        $kkiapay  = new KkiapayGateway($this->public_key, $this->private_key, $this->secret, $this->testmode);
+        $response = $kkiapay->verifyTransaction($transaction_id);
+
+        if (!is_object($response) || !isset($response->status) || STATUS::TRANSACTION_NOT_FOUND === $response->status) {
+            return array('status' => 'unreachable', 'order' => $fallback_order_id ? $this->get_own_order($fallback_order_id) : null);
+        }
+        if (isset($response->transactionId) && (string) $response->transactionId !== $transaction_id) {
+            return array('status' => 'invalid', 'order' => null);
+        }
+
+        // The order is taken from the state stored with the transaction by kkiapay, never from the request.
+        $state    = isset($response->state) ? $response->state : null;
+        if (is_string($state)) {
+            $state = json_decode($state);
+        }
+        $order_id = (is_object($state) && !empty($state->order_id)) ? absint($state->order_id) : absint($fallback_order_id);
+        $order    = $order_id ? $this->get_own_order($order_id) : null;
+
         if (!$order) {
-            return;
+            return array('status' => 'invalid', 'order' => null);
+        }
+        if ($fallback_order_id && (int) $fallback_order_id !== (int) $order->get_id()) {
+            return array('status' => 'invalid', 'order' => null);
+        }
+        if ($order->is_paid()) {
+            return array('status' => $order->get_transaction_id() === $transaction_id ? 'already_paid' : 'invalid', 'order' => $order);
         }
 
-        $kkiapay = new KkiapayGateway($this->public_key, $this->private_key, $this->secret, $this->testmode);
-        $response = $kkiapay->verifyTransaction($payload->transactionId);
-        $status = $response->status;
-
-
-        if ($status == STATUS::SUCCESS && $response->amount >= $order->get_total()) {
-            $this->handlePaymentSuccess($order, $response->transactionId);
-            WC()->cart->empty_cart();
-        } elseif ($status == STATUS::FAILED) {
-            $this->handlePaymentFailed($order);
+        if (STATUS::SUCCESS !== $response->status && STATUS::PENDING !== $response->status) {
+            $order->add_order_note(sprintf(__('kkiapay transaction %1$s was not successful (%2$s).', 'kkiapay-woocommerce'), $transaction_id, sanitize_text_field((string) $response->status)));
+            return array('status' => 'failed', 'order' => $order);
         }
+
+        // One kkiapay transaction can only ever pay one order (replay protection).
+        if (!$this->claim_transaction($transaction_id, $order->get_id())) {
+            $order->add_order_note(sprintf(__('kkiapay transaction %s is already attached to another order and was refused.', 'kkiapay-woocommerce'), $transaction_id));
+            return array('status' => 'invalid', 'order' => $order);
+        }
+
+        $paid_amount = isset($response->amount) && is_numeric($response->amount) ? (float) $response->amount : 0.0;
+        $order_total = (float) $order->get_total();
+
+        if (STATUS::SUCCESS === $response->status && 'XOF' === $order->get_currency() && round($paid_amount) >= round($order_total)) {
+            $this->handlePaymentSuccess($order, $transaction_id);
+            return array('status' => 'paid', 'order' => $order);
+        }
+
+        // Pending, or paid with a wrong amount: the merchant has to look at it before shipping.
+        $order->set_transaction_id($transaction_id);
+        $order->update_status('on-hold');
+        $customer_note  = __('Thank you for your order.<br>', 'kkiapay-woocommerce');
+        $customer_note .= __('Your payment has not been confirmed yet, so we have to put your order <strong>on-hold</strong> ', 'kkiapay-woocommerce');
+        $customer_note .= __('If this persists, Please, contact us for information regarding this order.', 'kkiapay-woocommerce');
+        $order->add_order_note($customer_note, 1);
+
+        if (STATUS::SUCCESS === $response->status) {
+            $order->add_order_note(sprintf(
+                __('Attention: order placed on hold because of incorrect payment amount or currency. Amount paid: XOF %1$s. Order amount: %2$s %3$s. Reference: %4$s', 'kkiapay-woocommerce'),
+                $paid_amount,
+                $order->get_currency(),
+                $order_total,
+                $transaction_id
+            ));
+        }
+        wc_maybe_reduce_stock_levels($order->get_id());
+        $order->save();
+
+        return array('status' => 'on-hold', 'order' => $order);
+    }
+
+    /**
+     * Raw request body (overridable in tests).
+     */
+    protected function read_request_body()
+    {
+        return (string) file_get_contents('php://input');
+    }
+
+    /**
+     * Ends the request (overridable in tests).
+     */
+    protected function terminate()
+    {
         exit;
     }
 
     /**
-     * Apply a verified payment once, even when both Kkiapay callbacks arrive.
+     * @return WC_Order|null the order if it exists and uses this gateway.
+     */
+    private function get_own_order($order_id)
+    {
+        $order = wc_get_order($order_id);
+
+        return ($order instanceof WC_Order && $this->id === $order->get_payment_method()) ? $order : null;
+    }
+
+    /**
+     * Atomically bind a transaction to an order. add_option() relies on the UNIQUE option_name
+     * index, so two concurrent requests cannot both claim the same transaction.
+     */
+    private function claim_transaction($transaction_id, $order_id)
+    {
+        $key = 'kkiapay_wc_tx_' . md5($transaction_id);
+        if (add_option($key, (int) $order_id, '', false)) {
+            return true;
+        }
+
+        return (int) get_option($key) === (int) $order_id;
+    }
+
+    /**
+     * Apply a verified payment once, even when both kkiapay callbacks arrive.
      *
      * @param WC_Order $order
      * @param string $transaction_id
@@ -417,77 +453,25 @@ class WC_Kkiapay_Gateway extends WC_Payment_Gateway
             return;
         }
 
-        $order->set_transaction_id($transaction_id);
-        $order->update_status('completed');
-        $order->add_order_note(__('Payment was successful on Kkiapay', 'kkiapay-woocommerce'));
-        $order->add_order_note('Kkiapay transaction Id: ' . $transaction_id);
+        // payment_complete() stores the transaction id, sets processing/completed and reduces stock once.
+        $order->payment_complete($transaction_id);
+        $order->add_order_note(sprintf(__('Payment was successful on Kkiapay. Transaction Id: %s', 'kkiapay-woocommerce'), $transaction_id));
 
-        $customer_note = __('Thank you for your order.<br>', 'kkiapay-woocommerce');
+        $customer_note  = __('Thank you for your order.<br>', 'kkiapay-woocommerce');
         $customer_note .= __('Your payment was successful, we are now <strong>processing</strong> your order.', 'kkiapay-woocommerce');
         $order->add_order_note($customer_note, 1);
-        function_exists('wc_reduce_stock_levels') ? wc_reduce_stock_levels($order->get_id()) : $order->reduce_order_stock();
-
-        wc_add_notice($customer_note, 'notice');
-        $order->save();
     }
 
     /**
-     * Handle Payment Failed.
-     *
-     * @param WC_Order $order
+     * Warn the merchant when the store is not served over HTTPS.
      */
-    public function handlePaymentFailed($order)
-    {
-        $order->add_order_note(__('The order payment failed on Kkiapay', 'kkiapay-woocommerce'));
-        $customer_note = __('Your payment <strong>failed</strong>. ', 'kkiapay-woocommerce');
-        $customer_note .= __('Please, try funding your account.', 'kkiapay-woocommerce');
-        $order->add_order_note($customer_note, 1);
-        wc_add_notice($customer_note, 'notice');
-
-        $url = wc_get_checkout_url();
-        wp_redirect($url);
-    }
-
-    // Check if we are forcing SSL on checkout pages
     public function do_ssl_check()
     {
-        if ($this->enabled == "yes") {
-            if (get_option('woocommerce_force_ssl_checkout') == "no") {
-                echo "<div class=\"error\"><p>" . sprintf(__("<strong>%s</strong> is enabled and WooCommerce is not forcing the SSL certificate on your checkout page. Please ensure that you have a valid SSL certificate and that you are <a href=\"%s\">forcing the checkout pages to be secured.</a>", 'kkiapay-woocommerce'), $this->method_title, admin_url('admin.php?page=wc-settings&tab=checkout')) . "</p></div>";
-            }
+        if ('yes' === $this->enabled && !wc_site_is_https()) {
+            echo '<div class="error"><p>' . sprintf(
+                wp_kses_post(__('<strong>%s</strong> is enabled but your store is not served over HTTPS. Please install a valid SSL certificate.', 'kkiapay-woocommerce')),
+                esc_html($this->method_title)
+            ) . '</p></div>';
         }
-    }
-
-    /**
-     * Process a refund request from the Order details screen.
-     *
-     * @param int $order_id WC Order ID.
-     * @param float|null $amount Refund Amount.
-     * @param string $reason Refund Reason
-     *
-     * @return bool|WP_Error
-     */
-    public function process_refund($order_id, $amount = null, $reason = '')
-    {
-        $kkiapay = new KkiapayGateway($this->public_key, $this->private_key, $this->secret, $this->testmode);
-        if (!($this->public_key && $this->secret)) {
-            return false;
-        }
-
-        $order = wc_get_order($order_id);
-
-        if (!$order) {
-            return false;
-        }
-
-        $transaction_id = $order->get_transaction_id();
-        $refund_response = $kkiapay->refundTransaction($transaction_id);
-        if ($refund_response->code === STATUS::SUCCESS) {
-            $refund_message = sprintf(__('Refunded %1$s. Transaction ID: %2$s. Reason: %3$s', 'kkiapay-woocommerce'), $amount, $transaction_id, $reason);
-            $order->add_order_note($refund_message);
-
-            return true;
-        }
-        return new WP_Error('error');
     }
 }
